@@ -17,7 +17,6 @@ export const meta = {
   models: ["hy-3d-3.0", "hy-3d-3.1", "hy-3d-3.6", "hy-3d-express"],
   fetchMode: "per_task",
   usageSchema: {
-    // Credits Tencent deducts for the request, from its published per-call table.
     credits: {
       type: "number",
       unit: "credit",
@@ -66,8 +65,6 @@ export const meta = {
 };
 
 const TOKENHUB_URL = "https://tokenhub.tencentmaas.com";
-const SUBMIT_PATH = "/v1/api/3d/submit";
-const QUERY_PATH = "/v1/api/3d/query";
 
 const PARAMS = {
   pro: ["generate_type", "enable_pbr", "face_count", "result_format", "polygon_type", "multi_view_images"],
@@ -90,9 +87,7 @@ const PARAMS = {
 // SDK clients send metadata values as strings.
 const JSON_PARAMS = ["multi_view_images", "enable_pbr", "face_count", "enable_geometry", "face_strict_mode", "seam_less", "bake_lighting", "ao_strength"];
 
-// Credits of a request with one image and no options: the tier a per-call price stands for.
-const BASE_CREDITS = { pro: 20, express: 15, v36: 55 };
-const PRO_TYPE_CREDITS = { Normal: 20, LowPoly: 25, Geometry: 15, Sketch: 25 };
+const PRO_TYPE_CREDITS = { LowPoly: 25, Geometry: 15, Sketch: 25 };
 
 function trimmed(value) {
   return String(value || "").trim();
@@ -145,34 +140,20 @@ function requestCredits(kind, body) {
 }
 
 function resultFiles(data) {
-  const items = data && typeof data === "object" && Array.isArray(data.data) ? data.data : [];
+  const items = data && Array.isArray(data.data) ? data.data : [];
   const files = [];
-  for (const item of items) {
-    const url = trimmed(item && item.url);
-    if (!url) continue;
-    let key = trimmed(item.type).toLowerCase() || "model";
-    if (
-      files.some(function (file) {
-        return file.key === key;
-      })
-    )
-      key = key + "-" + files.length;
-    files.push({ key: key, url: url, preview: trimmed(item.preview_image_url) });
-  }
+  for (const item of items) if (item && item.url) files.push({ key: trimmed(item.type).toLowerCase() || "model", type: "file", url: item.url });
+  const preview = items.find((item) => item && item.preview_image_url);
+  if (preview) files.push({ key: "preview", type: "image", url: preview.preview_image_url });
   return files;
-}
-
-function previewUrl(files) {
-  for (const file of files) if (file.preview) return file.preview;
-  return "";
 }
 
 export function buildSubmitRequest(ctx) {
   return {
-    url: apiRoot(ctx) + SUBMIT_PATH,
+    url: apiRoot(ctx) + "/v1/api/3d/submit",
     method: "POST",
     headers: { Authorization: "Bearer " + ctx.apiKey, "Content-Type": "application/json" },
-    body: Object.assign({}, ctx.requestBody || {}, { model: ctx.upstreamModel || ctx.model }),
+    body: Object.assign({}, ctx.requestBody, { model: ctx.upstreamModel || ctx.model }),
   };
 }
 
@@ -186,17 +167,17 @@ export function parseSubmitResponse(ctx, resp) {
 export function extractUsage(ctx) {
   const kind = family(ctx.upstreamModel || ctx.model);
   const credits = requestCredits(kind, ctx.requestBody || {});
-  // A per-call price is multiplied by every numeric fact, and stands for the base tier.
-  if (ctx.usagePurpose === "billing_ratios") return { credits: credits / BASE_CREDITS[kind] };
+  // A per-call price is multiplied by every numeric fact, and stands for a request with one image and no options.
+  if (ctx.usagePurpose === "billing_ratios") return { credits: credits / requestCredits(kind, {}) };
   return { credits: credits };
 }
 
 export function buildQueryRequest(ctx) {
   return {
-    url: apiRoot(ctx) + QUERY_PATH,
+    url: apiRoot(ctx) + "/v1/api/3d/query",
     method: "POST",
     headers: { Authorization: "Bearer " + ctx.apiKey, "Content-Type": "application/json" },
-    body: { model: ctx.upstreamModel || ctx.model, id: ctx.taskId },
+    body: { model: ctx.upstreamModel, id: ctx.taskId },
   };
 }
 
@@ -211,39 +192,30 @@ export function parseTaskResult(ctx, body) {
     failed: "FAILURE",
     cancelled: "FAILURE",
   };
-  const data = body && typeof body === "object" ? body : {};
+  const data = body || {};
   const mapped = statuses[data.status];
   const result = { status: mapped || "UNKNOWN" };
   if (!mapped) result.reason = "unrecognized status: " + String(data.status || "");
   if (mapped === "FAILURE") result.reason = trimmed(data.error && data.error.message) || trimmed(data.message) || "task failed";
   if (mapped === "SUCCESS") {
-    const files = resultFiles(data);
-    const glb = files.find(function (file) {
-      return file.key === "glb";
-    });
-    if (files.length) result.url = (glb || files[0]).url;
+    const models = resultFiles(data).filter((file) => file.type === "file");
+    const file = models.find((item) => item.key === "glb") || models[0];
+    if (file) result.url = file.url;
   }
   return result;
 }
 
 export function listArtifacts(task) {
   if (task.status !== "SUCCESS") return [];
-  const files = resultFiles(task.data);
-  const artifacts = files.map(function (file) {
-    return file.key === "glb" ? { key: file.key, type: "file", mimeType: "model/gltf-binary" } : { key: file.key, type: "file" };
-  });
-  if (previewUrl(files)) artifacts.push({ key: "preview", type: "image" });
-  return artifacts;
+  return resultFiles(task.data).map((file) =>
+    file.key === "glb" ? { key: file.key, type: file.type, mimeType: "model/gltf-binary" } : { key: file.key, type: file.type }
+  );
 }
 
 export function buildContentRequest(ctx) {
-  const files = resultFiles(ctx.data);
-  const file = files.find(function (item) {
-    return item.key === ctx.artifactKey;
-  });
-  const url = ctx.artifactKey === "preview" ? previewUrl(files) : file && file.url;
-  if (!url) throw new Error("artifact_not_found");
-  return { url: url, method: ctx.clientRequest.method, credentialless: true };
+  const file = resultFiles(ctx.data).find((item) => item.key === ctx.artifactKey);
+  if (!file) throw new Error("artifact_not_found");
+  return { url: file.url, method: ctx.clientRequest.method, credentialless: true };
 }
 
 function videoRequest(body) {
@@ -261,29 +233,27 @@ export const protocols = {
   openai_video: {
     decodeRequest: function (ctx) {
       const req = videoRequest(ctx.body);
-      let metadata = req.metadata;
-      if (typeof metadata === "string" && metadata.trim()) {
+      let metadata = req.metadata === undefined || req.metadata === "" ? {} : req.metadata;
+      if (typeof metadata === "string") {
         try {
           metadata = JSON.parse(metadata);
         } catch (e) {
           metadata = null;
         }
       }
-      if (metadata === undefined || metadata === "") metadata = {};
       if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) throw new Error("metadata must be a JSON object");
 
       const kind = family(ctx.upstreamModel || ctx.model);
       const requestBody = vendorParams(metadata, kind);
       const multiView = requestBody.multi_view_images !== undefined;
       const image = trimmed(req.image) || trimmed(Array.isArray(req.images) ? req.images[0] : req.images) || trimmed(req.input_reference);
-      const file = (ctx.body.files || []).find(function (item) {
-        return ["image", "input_reference"].includes(item.field);
-      });
+      const file = (ctx.body.files || []).find((item) => ["image", "input_reference"].includes(item.field));
       // 3.6 takes the front view as the single image next to the other views; 3.0 and 3.1 take either.
       const withImage = Boolean(image || file) && (!multiView || kind === "v36");
       if (withImage) {
         if (/^https?:\/\//i.test(image)) requestBody.image_url = image;
-        else if (image) requestBody.image_base64 = image.replace(/^data:[^,]*;base64,/i, "");
+        // slice shares the string; replace would copy an image of several megabytes
+        else if (image) requestBody.image_base64 = /^data:[^,]*;base64,/i.test(image.slice(0, 128)) ? image.slice(image.indexOf(",") + 1) : image;
         else requestBody.image_base64 = { __fileRef: file.ref, encoding: "base64" };
       }
       // Tencent rejects a prompt sent with an image, except in Sketch mode.
