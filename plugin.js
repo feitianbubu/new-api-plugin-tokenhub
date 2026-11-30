@@ -246,8 +246,9 @@ export const protocols = {
       const kind = family(ctx.upstreamModel || ctx.model);
       const requestBody = vendorParams(metadata, kind);
       const multiView = requestBody.multi_view_images !== undefined;
-      const image = trimmed(req.image) || trimmed(Array.isArray(req.images) ? req.images[0] : req.images) || trimmed(req.input_reference);
-      const file = (ctx.body.files || []).find((item) => ["image", "input_reference"].includes(item.field));
+      const image =
+        trimmed(req.image) || trimmed(Array.isArray(req.images) ? req.images[0] : req.images) || trimmed(req.input_reference) || trimmed(req.image_url);
+      const file = (ctx.body.files || []).find((item) => ["image", "input_reference", "image_url"].includes(item.field));
       // 3.6 takes the front view as the single image next to the other views; 3.0 and 3.1 take either.
       const withImage = Boolean(image || file) && (!multiView || kind === "v36");
       if (withImage) {

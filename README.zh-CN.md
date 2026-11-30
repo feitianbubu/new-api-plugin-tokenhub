@@ -24,7 +24,7 @@ locale: zh-CN
 
 客户端轮询 `GET /v1/videos/{task_id}` 获取结果。返回里带腾讯的 `data` 列表，每个文件一项，含 `type`、`url` 和 `preview_image_url`。
 
-- `prompt` 是文字输入。`image` 是原图，可传 URL、`data:` 地址或 base64；`images`、`input_reference` 同样读取，只使用第一张图。multipart 请求也可以直接上传图片文件。
+- `prompt` 是文字输入。`image` 是原图，可传 URL、`data:` 地址或 base64；`images`、`input_reference`、`image_url` 同样读取，只使用第一张图。multipart 请求也可以直接上传图片文件。
 - 腾讯不接受提示词和图片同时传，所以带图片时提示词会被丢弃，`Sketch` 模式除外。
 - 腾讯自己的参数放在 `metadata` 里：
 

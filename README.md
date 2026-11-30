@@ -25,7 +25,7 @@ Tencent limits concurrent tasks per account: 3 for `hy-3d-3.0`, `hy-3d-3.1` and 
 
 Clients poll `GET /v1/videos/{task_id}` for the result. The reply carries Tencent's `data` list, one entry per file with its `type`, `url` and `preview_image_url`.
 
-- `prompt` is the text input. `image` is the source image, as a URL, a `data:` URL or base64. `images` and `input_reference` are read the same way, and only the first image is used. A multipart request may upload the image as a file instead.
+- `prompt` is the text input. `image` is the source image, as a URL, a `data:` URL or base64. `images`, `input_reference` and `image_url` are read the same way, and only the first image is used. A multipart request may upload the image as a file instead.
 - Tencent rejects a prompt sent with an image, so the prompt is dropped when an image is present, except in `Sketch` mode.
 - Tencent's own parameters go in `metadata`:
 
