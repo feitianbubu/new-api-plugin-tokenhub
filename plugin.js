@@ -7,7 +7,7 @@ export const meta = {
     en: "Tencent TokenHub Hunyuan 3D generation from text, images, multiple views or sketches",
     zh: "腾讯 TokenHub 混元生3D（文生、图生、多视图与草图）",
   },
-  version: "1.0.0",
+  version: "1.0.1",
   author: { name: "feitianbubu", url: "https://github.com/feitianbubu" },
   website: "https://cloud.tencent.com/document/product/1823/137181",
   baseUrl: "https://tokenhub.tencentmaas.com",
@@ -40,10 +40,12 @@ export const meta = {
         },
       },
       examples: [
-        { label: "Single image · textured", facts: { credits: 55 } },
-        { label: "Single image · geometry", facts: { credits: 25 } },
-        { label: "Multi-view · textured", facts: { credits: 75 } },
-        { label: "Multi-view · geometry", facts: { credits: 45 } },
+        { label: "Image · textured 2K/4K", facts: { credits: 45 } },
+        { label: "Image · textured 8K", facts: { credits: 60 } },
+        { label: "Image · geometry", facts: { credits: 25 } },
+        { label: "Text · textured 2K/4K", facts: { credits: 50 } },
+        { label: "Text · textured 8K", facts: { credits: 65 } },
+        { label: "Text · geometry", facts: { credits: 30 } },
       ],
     },
     {
@@ -128,7 +130,12 @@ function vendorParams(metadata, kind) {
 
 function requestCredits(kind, body) {
   if (kind === "express") return 15 + (enabled(body.enable_pbr) ? 10 : 0);
-  if (kind === "v36") return (body.generate_type === "Geometry" ? 25 : 55) + (body.multi_view_images ? 20 : 0);
+  if (kind === "v36") {
+    // Several views cost the same as one image. Tencent's tex_res defaults to 4k.
+    const textured = trimmed(body.tex_res).toLowerCase() === "8k" ? 60 : 45;
+    const text = body.prompt && !body.image_url && !body.image_base64 && !body.multi_view_images;
+    return (body.generate_type === "Geometry" ? 25 : textured) + (text ? 5 : 0);
+  }
   const generateType = body.generate_type;
   let credits = PRO_TYPE_CREDITS[generateType] || 20;
   if (body.multi_view_images) credits += 10;
