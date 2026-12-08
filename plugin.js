@@ -1,38 +1,3 @@
-// tokens: per second of input and output video, keyed by the resolutions the model takes;
-// see https://cloud.tencent.com/document/product/1823/130055
-// The reservation only needs to be close: completion settles with the tokens Tencent reports.
-const VEGA_MODELS = {
-  "wand-vega-video-1.0-lite": {
-    tokens: { "768P": 37500, "1080P": 50000, "2K": 62500, "4K": 75000 },
-    defaultResolution: "768P",
-    maxDuration: 15,
-    autoDuration: false,
-    freeImages: 5,
-    imageTokens: 15000,
-  },
-  "wand-vega-video-1.5-pro": {
-    tokens: { "480P": 60600, "720P": 118800, "1080P": 258700, "2K": 637000, "4K": 700700 },
-    defaultResolution: "720P",
-    maxDuration: 30,
-    autoDuration: true,
-  },
-  "wand-vega-video-1.5-flash": {
-    tokens: { "480P": 44200, "720P": 89500, "1080P": 134200, "2K": 161000, "4K": 193200 },
-    defaultResolution: "720P",
-    maxDuration: 30,
-    autoDuration: true,
-  },
-};
-const VEGA_MIN_DURATION = 4;
-
-const VEGA_USAGE_SCHEMA = {
-  tokens: {
-    type: "number",
-    unit: "token",
-    description: { en: "Video generation tokens", zh: "视频生成 tokens" },
-  },
-};
-
 export const meta = {
   apiVersion: 1,
   key: "feitianbubu_tokenhub",
@@ -97,11 +62,56 @@ export const meta = {
         { label: "PBR", facts: { credits: 25 } },
       ],
     },
-    ...Object.keys(VEGA_MODELS).map((model) => ({
-      models: [model],
-      schema: VEGA_USAGE_SCHEMA,
-      examples: Object.entries(VEGA_MODELS[model].tokens).map(([resolution, tokens]) => ({ label: resolution + " · 1s", facts: { tokens: tokens } })),
-    })),
+    {
+      models: ["wand-vega-video-1.0-lite"],
+      schema: {
+        tokens: {
+          type: "number",
+          unit: "token",
+          description: { en: "Video generation tokens", zh: "视频生成 tokens" },
+        },
+      },
+      examples: [
+        { label: "768P · 1s", facts: { tokens: 37500 } },
+        { label: "1080P · 1s", facts: { tokens: 50000 } },
+        { label: "2K · 1s", facts: { tokens: 62500 } },
+        { label: "4K · 1s", facts: { tokens: 75000 } },
+      ],
+    },
+    {
+      models: ["wand-vega-video-1.5-pro"],
+      schema: {
+        tokens: {
+          type: "number",
+          unit: "token",
+          description: { en: "Video generation tokens", zh: "视频生成 tokens" },
+        },
+      },
+      examples: [
+        { label: "480P · 1s", facts: { tokens: 60600 } },
+        { label: "720P · 1s", facts: { tokens: 118800 } },
+        { label: "1080P · 1s", facts: { tokens: 258700 } },
+        { label: "2K · 1s", facts: { tokens: 637000 } },
+        { label: "4K · 1s", facts: { tokens: 700700 } },
+      ],
+    },
+    {
+      models: ["wand-vega-video-1.5-flash"],
+      schema: {
+        tokens: {
+          type: "number",
+          unit: "token",
+          description: { en: "Video generation tokens", zh: "视频生成 tokens" },
+        },
+      },
+      examples: [
+        { label: "480P · 1s", facts: { tokens: 44200 } },
+        { label: "720P · 1s", facts: { tokens: 89500 } },
+        { label: "1080P · 1s", facts: { tokens: 134200 } },
+        { label: "2K · 1s", facts: { tokens: 161000 } },
+        { label: "4K · 1s", facts: { tokens: 193200 } },
+      ],
+    },
   ],
   protocols: ["openai_video"],
 };
@@ -131,6 +141,32 @@ const JSON_PARAMS = ["multi_view_images", "enable_pbr", "face_count", "enable_ge
 
 const PRO_TYPE_CREDITS = { LowPoly: 25, Geometry: 15, Sketch: 25 };
 
+// tokens: per second of input and output video, keyed by the resolutions the model takes;
+// see https://cloud.tencent.com/document/product/1823/130055
+// The reservation only needs to be close: completion settles with the tokens Tencent reports.
+const VEGA_MODELS = {
+  "wand-vega-video-1.0-lite": {
+    tokens: { "768P": 37500, "1080P": 50000, "2K": 62500, "4K": 75000 },
+    defaultResolution: "768P",
+    maxDuration: 15,
+    autoDuration: false,
+    freeImages: 5,
+    imageTokens: 15000,
+  },
+  "wand-vega-video-1.5-pro": {
+    tokens: { "480P": 60600, "720P": 118800, "1080P": 258700, "2K": 637000, "4K": 700700 },
+    defaultResolution: "720P",
+    maxDuration: 30,
+    autoDuration: true,
+  },
+  "wand-vega-video-1.5-flash": {
+    tokens: { "480P": 44200, "720P": 89500, "1080P": 134200, "2K": 161000, "4K": 193200 },
+    defaultResolution: "720P",
+    maxDuration: 30,
+    autoDuration: true,
+  },
+};
+const VEGA_MIN_DURATION = 4;
 const VIDEO_STATUSES = { NOT_START: "queued", SUBMITTED: "queued", QUEUED: "queued", IN_PROGRESS: "in_progress", SUCCESS: "completed", FAILURE: "failed" };
 const ARTIFACT_MIME_TYPES = { glb: "model/gltf-binary", video: "video/mp4" };
 const VEGA_RATIOS = ["21:9", "16:9", "4:3", "1:1", "3:4", "9:16", "adaptive"];
