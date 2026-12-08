@@ -6,7 +6,7 @@ translations:
 
 **English** | [简体中文](README.zh-CN.md)
 
-Generates 3D models with Tencent Hunyuan 3D on TokenHub, from text, one image, several views or a sketch.
+Generates 3D models with Tencent Hunyuan 3D on TokenHub, from text, one image, several views or a sketch, and videos with WAND-Vega.
 
 ## Channel setup
 
@@ -21,7 +21,9 @@ Tencent limits concurrent tasks per account: 3 for `hy-3d-3.0`, `hy-3d-3.1` and 
 
 | Endpoint | Models |
 | --- | --- |
-| `POST /v1/videos` | `hy-3d-3.0`, `hy-3d-3.1`, `hy-3d-3.6`, `hy-3d-express` |
+| `POST /v1/videos` | `hy-3d-3.0`, `hy-3d-3.1`, `hy-3d-3.6`, `hy-3d-express`, `wand-vega-video-1.0-lite` |
+
+### 3D models
 
 Clients poll `GET /v1/videos/{task_id}` for the result. The reply carries Tencent's `data` list, one entry per file with its `type`, `url` and `preview_image_url`.
 
@@ -42,12 +44,29 @@ Clients poll `GET /v1/videos/{task_id}` for the result. The reply carries Tencen
 
 Fields a model does not take are not sent. `metadata` values may be JSON strings, as OpenAI SDKs send them. With `multi_view_images`, `hy-3d-3.6` also sends the image as the front view; `hy-3d-3.0` and `hy-3d-3.1` send the views only.
 
+### WAND-Vega video
+
+Clients poll `GET /v1/videos/{task_id}` for an OpenAI video object and download the video from `GET /v1/videos/{task_id}/content`.
+
+- `prompt` is required. `image` (or `input_reference`, `image_url`) is the first frame; `images` takes a first and a last frame. Images must be URLs.
+- `seconds` (or `duration`) is 4 to 15, 5 by default. `resolution` is `768P`, `1080P`, `2K` or `4K`; `ratio` is one of `21:9`, `16:9`, `4:3`, `1:1`, `3:4`, `9:16`, `adaptive`. They may also go in `metadata`.
+- Reference images, videos and audio go in `metadata.content` as Tencent's own `content` items, such as `{"type": "video_url", "video_url": {"url": "..."}, "role": "reference_video"}`. They are appended after the prompt and frames.
+- `metadata.options` is sent as Tencent's `options`, such as `{"return_last_frame": true}`.
+
 ## Billing
+
+### 3D models
 
 The price table has one field, the 3D generation unit price, charged per credit.
 The quantity is the number of credits Tencent deducts for the request under its [pricing](https://cloud.tencent.com/document/product/1823/130055): the credits of the generation type, plus those of each paid option in the request.
 A model with a per-call price is charged that price for a request with one image and no options, and other requests in proportion to their credits.
 Failed tasks are refunded.
+
+### WAND-Vega video
+
+The price table has one field, tokens. Tencent charges tokens per second of input and output video by resolution, and for each image after the fifth.
+At submit the request is reserved for its output video and images. On completion it is settled with the tokens Tencent reports, which include the input video.
+A model with a per-call price is charged that price for a 5-second 768P video, and other requests in proportion to their tokens.
 
 ## Example
 
@@ -65,5 +84,5 @@ curl https://gateway.example.com/v1/videos \
 
 ## Limits
 
-- Tencent keeps tasks and files for 24 hours. Download them within that time.
+- Tencent keeps 3D tasks and files for 24 hours, and WAND-Vega video links for 12 hours. Download them within that time.
 - Tencent's 3D post-processing models, such as retopology, texturing and format conversion, are not included.

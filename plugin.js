@@ -4,17 +4,17 @@ export const meta = {
   name: "Tencent TokenHub",
   icon: "Hunyuan.Color",
   description: {
-    en: "Tencent TokenHub Hunyuan 3D generation from text, images, multiple views or sketches",
-    zh: "腾讯 TokenHub 混元生3D（文生、图生、多视图与草图）",
+    en: "Tencent TokenHub Hunyuan 3D generation from text, images, multiple views or sketches, and WAND-Vega video generation",
+    zh: "腾讯 TokenHub 混元生3D（文生、图生、多视图与草图）与 WAND-Vega 视频生成",
   },
-  version: "1.0.1",
+  version: "1.1.0",
   author: { name: "feitianbubu", url: "https://github.com/feitianbubu" },
   website: "https://cloud.tencent.com/document/product/1823/137181",
   baseUrl: "https://tokenhub.tencentmaas.com",
   allowedHosts: ["tokenhub.tencentmaas.com"],
   keyHint: { en: "TokenHub API Key", zh: "TokenHub API Key" },
   channelTypes: [23], // Tencent-type channels reach TokenHub with the same API key
-  models: ["hy-3d-3.0", "hy-3d-3.1", "hy-3d-3.6", "hy-3d-express"],
+  models: ["hy-3d-3.0", "hy-3d-3.1", "hy-3d-3.6", "hy-3d-express", "wand-vega-video-1.0-lite"],
   fetchMode: "per_task",
   usageSchema: {
     credits: {
@@ -62,6 +62,22 @@ export const meta = {
         { label: "PBR", facts: { credits: 25 } },
       ],
     },
+    {
+      models: ["wand-vega-video-1.0-lite"],
+      schema: {
+        tokens: {
+          type: "number",
+          unit: "token",
+          description: { en: "Video generation tokens", zh: "视频生成 tokens" },
+        },
+      },
+      examples: [
+        { label: "768P · 5s", facts: { tokens: 187500 } },
+        { label: "1080P · 5s", facts: { tokens: 250000 } },
+        { label: "2K · 5s", facts: { tokens: 312500 } },
+        { label: "4K · 5s", facts: { tokens: 375000 } },
+      ],
+    },
   ],
   protocols: ["openai_video"],
 };
@@ -91,6 +107,12 @@ const JSON_PARAMS = ["multi_view_images", "enable_pbr", "face_count", "enable_ge
 
 const PRO_TYPE_CREDITS = { LowPoly: 25, Geometry: 15, Sketch: 25 };
 
+// Tokens per second of input and output video; see https://cloud.tencent.com/document/product/1823/130055
+const VEGA_TOKENS_PER_SECOND = { "768P": 37500, "1080P": 50000, "2K": 62500, "4K": 75000 };
+const VEGA_FREE_IMAGES = 5;
+const VEGA_IMAGE_TOKENS = 15000;
+const VEGA_RATIOS = ["21:9", "16:9", "4:3", "1:1", "3:4", "9:16", "adaptive"];
+
 function trimmed(value) {
   return String(value || "").trim();
 }
@@ -103,6 +125,7 @@ function apiRoot(ctx) {
 
 function family(model) {
   const name = trimmed(model).toLowerCase();
+  if (name.includes("vega-video")) return "vega";
   if (name.includes("express")) return "express";
   return name.includes("3.6") ? "v36" : "pro";
 }
@@ -146,9 +169,59 @@ function requestCredits(kind, body) {
   return credits;
 }
 
+// The submit reservation covers the output video and paid images; input video is settled from Tencent's usage.
+function vegaTokens(body) {
+  const images = (body.content || []).filter((item) => item && item.type === "image_url").length;
+  const seconds = body.duration === undefined ? 5 : body.duration;
+  return seconds * VEGA_TOKENS_PER_SECOND[body.resolution || "768P"] + Math.max(0, images - VEGA_FREE_IMAGES) * VEGA_IMAGE_TOKENS;
+}
+
+function vegaRequest(req, metadata) {
+  const content = [];
+  const prompt = trimmed(req.prompt);
+  if (prompt) content.push({ type: "text", text: prompt });
+  const images = (Array.isArray(req.images) ? req.images : [req.image || req.input_reference || req.image_url]).map(trimmed).filter(Boolean);
+  if (images.length > 2) throw new Error("images takes a first and a last frame; put reference images in metadata.content");
+  images.forEach((url, index) => content.push({ type: "image_url", image_url: { url: url }, role: index ? "last_frame" : "first_frame" }));
+  if (metadata.content !== undefined) {
+    if (!Array.isArray(metadata.content)) throw new Error("metadata.content must be an array");
+    for (const item of metadata.content) {
+      if (!item || typeof item !== "object" || Array.isArray(item)) throw new Error("metadata.content items must be objects");
+      content.push(item);
+    }
+  }
+  if (!content.some((item) => item.type === "text" && trimmed(item.text))) throw new Error("prompt is required");
+
+  const body = { content: content };
+  const resolution = metadata.resolution ?? req.resolution;
+  if (resolution !== undefined) {
+    if (!VEGA_TOKENS_PER_SECOND[resolution]) throw new Error("resolution must be one of " + Object.keys(VEGA_TOKENS_PER_SECOND).join(", "));
+    body.resolution = resolution;
+  }
+  const ratio = metadata.ratio ?? req.ratio;
+  if (ratio !== undefined) {
+    if (!VEGA_RATIOS.includes(ratio)) throw new Error("ratio must be one of " + VEGA_RATIOS.join(", "));
+    body.ratio = ratio;
+  }
+  const rawDuration = metadata.duration ?? req.duration ?? req.seconds;
+  if (rawDuration !== undefined && rawDuration !== "") {
+    const duration = Number(rawDuration);
+    if (!Number.isInteger(duration) || duration < 4 || duration > 15) throw new Error("duration must be an integer between 4 and 15");
+    body.duration = duration;
+  }
+  if (metadata.options !== undefined) {
+    if (!metadata.options || typeof metadata.options !== "object" || Array.isArray(metadata.options)) throw new Error("metadata.options must be an object");
+    body.options = metadata.options;
+  }
+  return body;
+}
+
 function resultFiles(data) {
   const items = data && Array.isArray(data.data) ? data.data : [];
   const files = [];
+  const content = (data && data.content) || {};
+  if (content.video_url) files.push({ key: "video", type: "video", url: content.video_url });
+  if (content.last_frame_url) files.push({ key: "last_frame", type: "image", url: content.last_frame_url });
   for (const item of items) if (item && item.url) files.push({ key: trimmed(item.type).toLowerCase() || "model", type: "file", url: item.url });
   const preview = items.find((item) => item && item.preview_image_url);
   if (preview) files.push({ key: "preview", type: "image", url: preview.preview_image_url });
@@ -156,8 +229,9 @@ function resultFiles(data) {
 }
 
 export function buildSubmitRequest(ctx) {
+  const vega = family(ctx.upstreamModel || ctx.model) === "vega";
   return {
-    url: apiRoot(ctx) + "/v1/api/3d/submit",
+    url: apiRoot(ctx) + (vega ? "/v1/wand/vega-videos/tasks" : "/v1/api/3d/submit"),
     method: "POST",
     headers: { Authorization: "Bearer " + ctx.apiKey, "Content-Type": "application/json" },
     body: Object.assign({}, ctx.requestBody, { model: ctx.upstreamModel || ctx.model }),
@@ -173,13 +247,30 @@ export function parseSubmitResponse(ctx, resp) {
 
 export function extractUsage(ctx) {
   const kind = family(ctx.upstreamModel || ctx.model);
+  if (kind === "vega") {
+    const tokens = vegaTokens(ctx.requestBody || {});
+    // A per-call price stands for a five-second 768P video.
+    return { tokens: ctx.usagePurpose === "billing_ratios" ? tokens / vegaTokens({}) : tokens };
+  }
   const credits = requestCredits(kind, ctx.requestBody || {});
   // A per-call price is multiplied by every numeric fact, and stands for a request with one image and no options.
   if (ctx.usagePurpose === "billing_ratios") return { credits: credits / requestCredits(kind, {}) };
   return { credits: credits };
 }
 
+export function extractUsageOnComplete(task, taskResult, body) {
+  const usage = body && body.tokenhub_usage;
+  return family(task && (task.upstreamModel || task.model)) === "vega" && usage && usage.total_tokens != null ? { tokens: usage.total_tokens } : {};
+}
+
 export function buildQueryRequest(ctx) {
+  if (family(ctx.upstreamModel) === "vega") {
+    return {
+      url: apiRoot(ctx) + "/v1/wand/vega-videos/tasks/" + encodeURIComponent(ctx.taskId),
+      method: "GET",
+      headers: { Authorization: "Bearer " + ctx.apiKey },
+    };
+  }
   return {
     url: apiRoot(ctx) + "/v1/api/3d/query",
     method: "POST",
@@ -196,6 +287,7 @@ export function parseTaskResult(ctx, body) {
     processing: "IN_PROGRESS",
     running: "IN_PROGRESS",
     completed: "SUCCESS",
+    succeeded: "SUCCESS",
     failed: "FAILURE",
     cancelled: "FAILURE",
   };
@@ -205,8 +297,8 @@ export function parseTaskResult(ctx, body) {
   if (!mapped) result.reason = "unrecognized status: " + String(data.status || "");
   if (mapped === "FAILURE") result.reason = trimmed(data.error && data.error.message) || trimmed(data.message) || "task failed";
   if (mapped === "SUCCESS") {
-    const models = resultFiles(data).filter((file) => file.type === "file");
-    const file = models.find((item) => item.key === "glb") || models[0];
+    const outputs = resultFiles(data).filter((file) => file.type !== "image");
+    const file = outputs.find((item) => item.key === "glb") || outputs[0];
     if (file) result.url = file.url;
   }
   return result;
@@ -215,7 +307,11 @@ export function parseTaskResult(ctx, body) {
 export function listArtifacts(task) {
   if (task.status !== "SUCCESS") return [];
   return resultFiles(task.data).map((file) =>
-    file.key === "glb" ? { key: file.key, type: file.type, mimeType: "model/gltf-binary" } : { key: file.key, type: file.type }
+    file.key === "glb"
+      ? { key: file.key, type: file.type, mimeType: "model/gltf-binary" }
+      : file.type === "video"
+        ? { key: file.key, type: file.type, mimeType: "video/mp4" }
+        : { key: file.key, type: file.type }
   );
 }
 
@@ -251,6 +347,10 @@ export const protocols = {
       if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) throw new Error("metadata must be a JSON object");
 
       const kind = family(ctx.upstreamModel || ctx.model);
+      if (kind === "vega") {
+        if ((ctx.body.files || []).length) throw new Error("WAND-Vega takes images, videos and audio as URLs");
+        return { kind: "submit", model: ctx.model, action: "generate", requestBody: vegaRequest(req, metadata) };
+      }
       const requestBody = vendorParams(metadata, kind);
       const multiView = requestBody.multi_view_images !== undefined;
       const image =
@@ -271,7 +371,21 @@ export const protocols = {
       return { kind: "submit", model: ctx.model, action: "generate", requestBody: requestBody };
     },
     render: function (ctx, task) {
-      return task.data && typeof task.data === "object" && !Array.isArray(task.data) ? task.data : {};
+      const data = task.data && typeof task.data === "object" && !Array.isArray(task.data) ? task.data : {};
+      if (family(data.model) !== "vega") return data;
+      const statuses = { NOT_START: "queued", SUBMITTED: "queued", QUEUED: "queued", IN_PROGRESS: "in_progress", SUCCESS: "completed", FAILURE: "failed" };
+      const output = {
+        id: task.task_id,
+        object: "video",
+        model: task.properties ? task.properties.origin_model_name || "" : "",
+        status: statuses[task.status] || "unknown",
+        progress: Number(String(task.progress || "0").replace("%", "")),
+        created_at: task.created_at,
+        completed_at: task.updated_at,
+      };
+      if (data.duration !== undefined) output.seconds = String(data.duration);
+      if (data.error) output.error = { code: data.error.code || "", message: data.error.message || "" };
+      return output;
     },
   },
 };
