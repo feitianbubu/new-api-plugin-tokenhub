@@ -21,7 +21,7 @@ Tencent limits concurrent tasks per account: 3 for `hy-3d-3.0`, `hy-3d-3.1` and 
 
 | Endpoint | Models |
 | --- | --- |
-| `POST /v1/videos` | `hy-3d-3.0`, `hy-3d-3.1`, `hy-3d-3.6`, `hy-3d-express`, `wand-vega-video-1.0-lite` |
+| `POST /v1/videos` | `hy-3d-3.0`, `hy-3d-3.1`, `hy-3d-3.6`, `hy-3d-express`, `wand-vega-video-1.0-lite`, `wand-vega-video-1.5-pro`, `wand-vega-video-1.5-flash` |
 
 ### 3D models
 
@@ -48,10 +48,11 @@ Fields a model does not take are not sent. `metadata` values may be JSON strings
 
 Clients poll `GET /v1/videos/{task_id}` for an OpenAI video object and download the video from `GET /v1/videos/{task_id}/content`.
 
-- `prompt` is required. `image` (or `input_reference`, `image_url`) is the first frame; `images` takes a first and a last frame. Images must be URLs.
-- `seconds` (or `duration`) is 4 to 15, 5 by default. `resolution` is `768P`, `1080P`, `2K` or `4K`; `ratio` is one of `21:9`, `16:9`, `4:3`, `1:1`, `3:4`, `9:16`, `adaptive`. They may also go in `metadata`.
+- `prompt` is the text input; a request may also carry only media. `image` (or `input_reference`, `image_url`) is the first frame; `images` takes a first and a last frame. Images are URLs or `data:` URLs.
+- `seconds` (or `duration`) is 5 by default: 4 to 15 for 1.0-lite, 4 to 30 or `-1` (the model decides) for 1.5. `resolution` is `768P` (default), `1080P`, `2K` or `4K` for 1.0-lite, and `480P`, `720P` (default), `1080P`, `2K` or `4K` for 1.5; `ratio` is one of `21:9`, `16:9`, `4:3`, `1:1`, `3:4`, `9:16`, `adaptive`. They may also go in `metadata`.
 - Reference images, videos and audio go in `metadata.content` as Tencent's own `content` items, such as `{"type": "video_url", "video_url": {"url": "..."}, "role": "reference_video"}`. They are appended after the prompt and frames.
 - `metadata.options` is sent as Tencent's `options`, such as `{"return_last_frame": true}`.
+- 1.5-pro drafts: send a 480P draft with `metadata.options` `{"draft": true}`, then the 1080P final with `metadata.content` `[{"type": "draft_task", "draft_task": {"id": "<draft task_id>"}}]`. The id is the gateway's task id of the draft; the final goes to the draft's channel.
 
 ## Billing
 
@@ -65,8 +66,8 @@ Failed tasks are refunded.
 ### WAND-Vega video
 
 The price table has one field, tokens. Tencent charges tokens per second of input and output video by resolution, and for each image after the fifth.
-At submit the request is reserved for its output video and images. On completion it is settled with the tokens Tencent reports, which include the input video.
-A model with a per-call price is charged that price for a 5-second 768P video, and other requests in proportion to their tokens.
+At submit the request is reserved for its output video and images, and for 30 seconds when the model picks the length. On completion it is settled with the tokens Tencent reports, which include the input video.
+A model with a per-call price is charged that price for a 5-second video at the default resolution, and other requests in proportion to their tokens.
 
 ## Example
 

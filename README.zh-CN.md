@@ -20,7 +20,7 @@ locale: zh-CN
 
 | 接口 | 模型 |
 | --- | --- |
-| `POST /v1/videos` | `hy-3d-3.0`、`hy-3d-3.1`、`hy-3d-3.6`、`hy-3d-express`、`wand-vega-video-1.0-lite` |
+| `POST /v1/videos` | `hy-3d-3.0`、`hy-3d-3.1`、`hy-3d-3.6`、`hy-3d-express`、`wand-vega-video-1.0-lite`、`wand-vega-video-1.5-pro`、`wand-vega-video-1.5-flash` |
 
 ### 3D 模型
 
@@ -47,10 +47,11 @@ locale: zh-CN
 
 客户端轮询 `GET /v1/videos/{task_id}` 获取 OpenAI 视频对象，从 `GET /v1/videos/{task_id}/content` 下载视频。
 
-- `prompt` 必填。`image`（或 `input_reference`、`image_url`）是首帧；`images` 依次是首帧和尾帧。图片只能是 URL。
-- `seconds`（或 `duration`）取 4 到 15，默认 5。`resolution` 取 `768P`、`1080P`、`2K` 或 `4K`；`ratio` 取 `21:9`、`16:9`、`4:3`、`1:1`、`3:4`、`9:16`、`adaptive`。这几项也可以放在 `metadata` 里。
+- `prompt` 是文字输入，也可以只传素材。`image`（或 `input_reference`、`image_url`）是首帧；`images` 依次是首帧和尾帧。图片可以是 URL 或 `data:` 地址。
+- `seconds`（或 `duration`）默认 5：1.0-lite 取 4 到 15；1.5 取 4 到 30，或 `-1` 由模型决定。`resolution`：1.0-lite 取 `768P`（默认）、`1080P`、`2K`、`4K`，1.5 取 `480P`、`720P`（默认）、`1080P`、`2K`、`4K`；`ratio` 取 `21:9`、`16:9`、`4:3`、`1:1`、`3:4`、`9:16`、`adaptive`。这几项也可以放在 `metadata` 里。
 - 参考图片、视频和音频按腾讯自己的 `content` 元素写在 `metadata.content` 里，例如 `{"type": "video_url", "video_url": {"url": "..."}, "role": "reference_video"}`，追加在提示词和首尾帧之后。
 - `metadata.options` 作为腾讯的 `options` 发出，例如 `{"return_last_frame": true}`。
+- 1.5-pro 样片/正片：先以 `metadata.options` `{"draft": true}` 提交 480P 样片，再以 `metadata.content` `[{"type": "draft_task", "draft_task": {"id": "<样片 task_id>"}}]` 提交 1080P 正片。id 填网关返回的样片任务 id，正片会发往样片所在渠道。
 
 ## 计费
 
@@ -64,8 +65,8 @@ locale: zh-CN
 ### WAND-Vega 视频
 
 价格表只有一个字段：tokens。腾讯按分辨率对输入视频和输出视频每秒收 tokens，输入图片第 6 张起每张另收。
-提交时按输出视频和图片预扣；完成后按腾讯返回的 tokens 结算，其中包含输入视频。
-模型配的是按次价格时，5 秒 768P 的视频按该价格收，其余请求按 tokens 比例折算。
+提交时按输出视频和图片预扣，由模型决定时长的按 30 秒预扣；完成后按腾讯返回的 tokens 结算，其中包含输入视频。
+模型配的是按次价格时，默认分辨率 5 秒的视频按该价格收，其余请求按 tokens 比例折算。
 
 ## 示例
 
