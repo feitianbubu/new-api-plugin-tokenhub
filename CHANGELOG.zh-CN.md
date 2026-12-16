@@ -1,13 +1,13 @@
 ---
 changelogVersion: 1
 plugin: "feitianbubu_tokenhub"
-version: "1.2.0"
+version: "1.2.1"
 locale: "zh-CN"
 ---
 # Changelog
 
-## [1.2.0]
+## [1.2.1]
 
 ### Added
 
-- 支持 `hy-3d-3.6-flash` 3D 生成（`POST /v1/videos`）：文生、单图与多视图，支持 `render_preview`。提交时预扣 25 积分，完成后按腾讯返回的积分结算。
+- `hy-3d-3.6-flash` 按输入方式和生成类型预扣实测积分：单图 25、文生 30、文生几何 15；新增文生的价格示例。

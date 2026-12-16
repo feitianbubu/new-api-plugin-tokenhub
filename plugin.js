@@ -7,7 +7,7 @@ export const meta = {
     en: "Tencent TokenHub Hunyuan 3D generation from text, images, multiple views or sketches, and WAND-Vega video generation",
     zh: "腾讯 TokenHub 混元生3D（文生、图生、多视图与草图）与 WAND-Vega 视频生成",
   },
-  version: "1.2.0",
+  version: "1.2.1",
   author: { name: "feitianbubu", url: "https://github.com/feitianbubu" },
   website: "https://cloud.tencent.com/document/product/1823/137181",
   baseUrl: "https://tokenhub.tencentmaas.com",
@@ -57,7 +57,11 @@ export const meta = {
           description: { en: "3D generation unit price", zh: "3D 生成单价" },
         },
       },
-      examples: [{ label: "Image · textured", facts: { credits: 25 } }],
+      examples: [
+        { label: "Image · textured", facts: { credits: 25 } },
+        { label: "Text · textured", facts: { credits: 30 } },
+        { label: "Text · geometry", facts: { credits: 15 } },
+      ],
     },
     {
       models: ["hy-3d-express"],
@@ -224,12 +228,14 @@ function vendorParams(metadata, kind) {
 
 function requestCredits(kind, body) {
   if (kind === "express") return 15 + (enabled(body.enable_pbr) ? 10 : 0);
-  // Tencent has published no tiers for flash; its guide shows a single textured image deducting 25, and completion settles on the credits it reports.
-  if (kind === "v36flash") return 25;
+  const text = body.prompt && !body.image_url && !body.image_base64 && !body.multi_view_images;
+  if (kind === "v36flash") {
+    // Measured before Tencent published flash tiers; completion settles on the credits Tencent reports.
+    return (body.generate_type === "Geometry" ? 10 : 25) + (text ? 5 : 0);
+  }
   if (kind === "v36") {
     // Several views cost the same as one image. Tencent's tex_res defaults to 4k.
     const textured = trimmed(body.tex_res).toLowerCase() === "8k" ? 60 : 45;
-    const text = body.prompt && !body.image_url && !body.image_base64 && !body.multi_view_images;
     return (body.generate_type === "Geometry" ? 25 : textured) + (text ? 5 : 0);
   }
   const generateType = body.generate_type;

@@ -62,7 +62,7 @@ Clients poll `GET /v1/videos/{task_id}` for an OpenAI video object and download 
 The price table has one field, the 3D generation unit price, charged per credit.
 The quantity is the number of credits Tencent deducts for the request under its [pricing](https://cloud.tencent.com/document/product/1823/130055): the credits of the generation type, plus those of each paid option in the request.
 A model with a per-call price is charged that price for a request with one image and no options, and other requests in proportion to their credits.
-`hy-3d-3.6-flash` is reserved 25 credits at submit and settled with the credits Tencent reports on completion.
+`hy-3d-3.6-flash` is reserved credits measured before Tencent published its tiers, and settled with the credits Tencent reports on completion.
 Failed tasks are refunded.
 
 ### WAND-Vega video
