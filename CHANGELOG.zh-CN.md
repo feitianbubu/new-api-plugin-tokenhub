@@ -1,13 +1,13 @@
 ---
 changelogVersion: 1
 plugin: "feitianbubu_tokenhub"
-version: "1.1.0"
+version: "1.2.0"
 locale: "zh-CN"
 ---
 # Changelog
 
-## [1.1.0]
+## [1.2.0]
 
 ### Added
 
-- 支持 `wand-vega-video-1.0-lite`、`wand-vega-video-1.5-pro`、`wand-vega-video-1.5-flash` 视频生成（`POST /v1/videos`）：文生、首尾帧、参考图片/视频/音频与 1.5-pro 样片，按腾讯返回的 tokens 计费。
+- 支持 `hy-3d-3.6-flash` 3D 生成（`POST /v1/videos`）：文生、单图与多视图，支持 `render_preview`。提交时预扣 25 积分，完成后按腾讯返回的积分结算。

@@ -14,13 +14,13 @@ locale: zh-CN
 - API 地址留空即使用 `https://tokenhub.tencentmaas.com`；腾讯渠道沿用旧混元默认地址时，同样发往该地址。
 - 给渠道添加要提供的模型。
 
-腾讯按账号限制并发：`hy-3d-3.0`、`hy-3d-3.1`、`hy-3d-3.6` 同时 3 个任务，`hy-3d-express` 同时 1 个。
+腾讯按账号限制并发：`hy-3d-3.0`、`hy-3d-3.1`、`hy-3d-3.6`、`hy-3d-3.6-flash` 同时 3 个任务，`hy-3d-express` 同时 1 个。
 
 ## 模型与接口
 
 | 接口 | 模型 |
 | --- | --- |
-| `POST /v1/videos` | `hy-3d-3.0`、`hy-3d-3.1`、`hy-3d-3.6`、`hy-3d-express`、`wand-vega-video-1.0-lite`、`wand-vega-video-1.5-pro`、`wand-vega-video-1.5-flash` |
+| `POST /v1/videos` | `hy-3d-3.0`、`hy-3d-3.1`、`hy-3d-3.6`、`hy-3d-3.6-flash`、`hy-3d-express`、`wand-vega-video-1.0-lite`、`wand-vega-video-1.5-pro`、`wand-vega-video-1.5-flash` |
 
 ### 3D 模型
 
@@ -32,16 +32,17 @@ locale: zh-CN
 
 | 字段 | 模型 | 含义 |
 | --- | --- | --- |
-| `generate_type` | 3.0、3.1、3.6 | `Normal`（默认）、`LowPoly`、`Geometry` 或 `Sketch`；3.6 的文档只列了 `Normal` 和 `Geometry` |
+| `generate_type` | 3.0、3.1、3.6、3.6 flash | `Normal`（默认）、`LowPoly`、`Geometry` 或 `Sketch`；3.6 和 3.6 flash 只支持 `Normal` 和 `Geometry` |
 | `enable_pbr` | 全部 | 生成 PBR 材质 |
-| `face_count` | 3.0、3.1、3.6 | 目标面数 |
+| `face_count` | 3.0、3.1、3.6、3.6 flash | 目标面数 |
 | `polygon_type` | 3.0、3.1 | `triangle` 或 `quadrilateral`，用于 `LowPoly` |
-| `multi_view_images` | 3.0、3.1、3.6 | `{view_type, view_image_url}` 数组 |
+| `multi_view_images` | 3.0、3.1、3.6、3.6 flash | `{view_type, view_image_url}` 数组 |
 | `result_format` | 全部 | 指定一种输出格式，如 `stl`、`usdz`、`fbx` |
 | `enable_geometry` | express | 生成不带纹理的白模 |
-| `face_strict_mode`、`style`、`seam_less`、`tex_res`、`tex_fmt`、`bake_lighting`、`ao_strength` | 3.6 | 见腾讯的 `hy-3d-3.6` 调用指南 |
+| `face_strict_mode`、`style`、`seam_less`、`tex_res`、`tex_fmt`、`bake_lighting`、`ao_strength` | 3.6、3.6 flash | 见腾讯的 `hy-3d-3.6` 和 `hy-3d-3.6-flash` 调用指南 |
+| `render_preview` | 3.6 flash | 生成预览图，用于多视图 `Geometry` |
 
-模型不支持的字段不会发给腾讯。`metadata` 的值可以是 JSON 字符串，OpenAI SDK 就是这样传的。带 `multi_view_images` 时，`hy-3d-3.6` 会同时把图片作为正视图发出；`hy-3d-3.0` 和 `hy-3d-3.1` 只发多视图。
+模型不支持的字段不会发给腾讯。`metadata` 的值可以是 JSON 字符串，OpenAI SDK 就是这样传的。带 `multi_view_images` 时，`hy-3d-3.6` 会同时把图片作为正视图发出；`hy-3d-3.6-flash`、`hy-3d-3.0` 和 `hy-3d-3.1` 只发多视图。
 
 ### WAND-Vega 视频
 
@@ -60,6 +61,7 @@ locale: zh-CN
 价格表只有一个字段：3D 生成单价，按积分计。
 用量是腾讯按其[计费规则](https://cloud.tencent.com/document/product/1823/130055)对这次请求扣除的积分数：生成类型的积分，加上请求里每个收费选项的积分。
 模型配的是按次价格时，不带任何选项的单图请求按该价格收，其余请求按积分比例折算。
+`hy-3d-3.6-flash` 提交时预扣 25 积分，完成后按腾讯返回的积分结算。
 失败的任务会退款。
 
 ### WAND-Vega 视频

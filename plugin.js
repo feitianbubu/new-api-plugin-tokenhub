@@ -7,14 +7,14 @@ export const meta = {
     en: "Tencent TokenHub Hunyuan 3D generation from text, images, multiple views or sketches, and WAND-Vega video generation",
     zh: "腾讯 TokenHub 混元生3D（文生、图生、多视图与草图）与 WAND-Vega 视频生成",
   },
-  version: "1.1.0",
+  version: "1.2.0",
   author: { name: "feitianbubu", url: "https://github.com/feitianbubu" },
   website: "https://cloud.tencent.com/document/product/1823/137181",
   baseUrl: "https://tokenhub.tencentmaas.com",
   allowedHosts: ["tokenhub.tencentmaas.com"],
   keyHint: { en: "TokenHub API Key", zh: "TokenHub API Key" },
   channelTypes: [23], // Tencent-type channels reach TokenHub with the same API key
-  models: ["hy-3d-3.0", "hy-3d-3.1", "hy-3d-3.6", "hy-3d-express", "wand-vega-video-1.0-lite", "wand-vega-video-1.5-pro", "wand-vega-video-1.5-flash"],
+  models: ["hy-3d-3.0", "hy-3d-3.1", "hy-3d-3.6", "hy-3d-3.6-flash", "hy-3d-express", "wand-vega-video-1.0-lite", "wand-vega-video-1.5-pro", "wand-vega-video-1.5-flash"],
   fetchMode: "per_task",
   usageSchema: {
     credits: {
@@ -47,6 +47,17 @@ export const meta = {
         { label: "Text · textured 8K", facts: { credits: 65 } },
         { label: "Text · geometry", facts: { credits: 30 } },
       ],
+    },
+    {
+      models: ["hy-3d-3.6-flash"],
+      schema: {
+        credits: {
+          type: "number",
+          unit: "credit",
+          description: { en: "3D generation unit price", zh: "3D 生成单价" },
+        },
+      },
+      examples: [{ label: "Image · textured", facts: { credits: 25 } }],
     },
     {
       models: ["hy-3d-express"],
@@ -136,8 +147,9 @@ const PARAMS = {
     "multi_view_images",
   ],
 };
+PARAMS.v36flash = PARAMS.v36.concat("render_preview");
 // SDK clients send metadata values as strings.
-const JSON_PARAMS = ["multi_view_images", "enable_pbr", "face_count", "enable_geometry", "face_strict_mode", "seam_less", "bake_lighting", "ao_strength"];
+const JSON_PARAMS = ["multi_view_images", "enable_pbr", "face_count", "enable_geometry", "face_strict_mode", "seam_less", "bake_lighting", "ao_strength", "render_preview"];
 
 const PRO_TYPE_CREDITS = { LowPoly: 25, Geometry: 15, Sketch: 25 };
 
@@ -185,7 +197,8 @@ function family(model) {
   if (vegaModel(model)) return "vega";
   const name = trimmed(model).toLowerCase();
   if (name.includes("express")) return "express";
-  return name.includes("3.6") ? "v36" : "pro";
+  if (name.includes("3.6")) return name.includes("flash") ? "v36flash" : "v36";
+  return "pro";
 }
 
 function enabled(value) {
@@ -211,6 +224,8 @@ function vendorParams(metadata, kind) {
 
 function requestCredits(kind, body) {
   if (kind === "express") return 15 + (enabled(body.enable_pbr) ? 10 : 0);
+  // Tencent has published no tiers for flash; its guide shows a single textured image deducting 25, and completion settles on the credits it reports.
+  if (kind === "v36flash") return 25;
   if (kind === "v36") {
     // Several views cost the same as one image. Tencent's tex_res defaults to 4k.
     const textured = trimmed(body.tex_res).toLowerCase() === "8k" ? 60 : 45;
@@ -354,8 +369,14 @@ export function extractUsage(ctx) {
 }
 
 export function extractUsageOnComplete(task, taskResult, body) {
+  const kind = family(upstreamModel(task));
+  if (kind === "v36flash") {
+    // A missing or zero count keeps the reservation.
+    const credits = Number(body && body.result_credit_consumed);
+    return Number.isFinite(credits) && credits > 0 ? { credits: credits } : {};
+  }
   const usage = body && body.tokenhub_usage;
-  return vegaModel(upstreamModel(task)) && usage && usage.total_tokens != null ? { tokens: usage.total_tokens } : {};
+  return kind === "vega" && usage && usage.total_tokens != null ? { tokens: usage.total_tokens } : {};
 }
 
 export function buildQueryRequest(ctx) {
@@ -451,7 +472,7 @@ export const protocols = {
       const image =
         trimmed(req.image) || trimmed(Array.isArray(req.images) ? req.images[0] : req.images) || trimmed(req.input_reference) || trimmed(req.image_url);
       const file = (ctx.body.files || []).find((item) => ["image", "input_reference", "image_url"].includes(item.field));
-      // 3.6 takes the front view as the single image next to the other views; 3.0 and 3.1 take either.
+      // 3.6 takes the front view as the single image next to the other views; 3.6 flash, 3.0 and 3.1 take either.
       const withImage = Boolean(image || file) && (!multiView || kind === "v36");
       if (withImage) {
         if (/^https?:\/\//i.test(image)) requestBody.image_url = image;

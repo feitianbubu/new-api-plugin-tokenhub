@@ -15,13 +15,13 @@ Generates 3D models with Tencent Hunyuan 3D on TokenHub, from text, one image, s
 - Leave the API address empty to use `https://tokenhub.tencentmaas.com`. A Tencent channel still on the old Hunyuan default address is sent there too.
 - Add the models you want to serve to the channel.
 
-Tencent limits concurrent tasks per account: 3 for `hy-3d-3.0`, `hy-3d-3.1` and `hy-3d-3.6`, 1 for `hy-3d-express`.
+Tencent limits concurrent tasks per account: 3 for `hy-3d-3.0`, `hy-3d-3.1`, `hy-3d-3.6` and `hy-3d-3.6-flash`, 1 for `hy-3d-express`.
 
 ## Models and endpoints
 
 | Endpoint | Models |
 | --- | --- |
-| `POST /v1/videos` | `hy-3d-3.0`, `hy-3d-3.1`, `hy-3d-3.6`, `hy-3d-express`, `wand-vega-video-1.0-lite`, `wand-vega-video-1.5-pro`, `wand-vega-video-1.5-flash` |
+| `POST /v1/videos` | `hy-3d-3.0`, `hy-3d-3.1`, `hy-3d-3.6`, `hy-3d-3.6-flash`, `hy-3d-express`, `wand-vega-video-1.0-lite`, `wand-vega-video-1.5-pro`, `wand-vega-video-1.5-flash` |
 
 ### 3D models
 
@@ -33,16 +33,17 @@ Clients poll `GET /v1/videos/{task_id}` for the result. The reply carries Tencen
 
 | Field | Models | Meaning |
 | --- | --- | --- |
-| `generate_type` | 3.0, 3.1, 3.6 | `Normal` (default), `LowPoly`, `Geometry` or `Sketch`; 3.6 documents `Normal` and `Geometry` |
+| `generate_type` | 3.0, 3.1, 3.6, 3.6 flash | `Normal` (default), `LowPoly`, `Geometry` or `Sketch`; 3.6 and 3.6 flash take `Normal` and `Geometry` |
 | `enable_pbr` | all | Generate PBR materials |
-| `face_count` | 3.0, 3.1, 3.6 | Target face count |
+| `face_count` | 3.0, 3.1, 3.6, 3.6 flash | Target face count |
 | `polygon_type` | 3.0, 3.1 | `triangle` or `quadrilateral`, for `LowPoly` |
-| `multi_view_images` | 3.0, 3.1, 3.6 | Array of `{view_type, view_image_url}` |
+| `multi_view_images` | 3.0, 3.1, 3.6, 3.6 flash | Array of `{view_type, view_image_url}` |
 | `result_format` | all | One output format, such as `stl`, `usdz` or `fbx` |
 | `enable_geometry` | express | Generate an untextured model |
-| `face_strict_mode`, `style`, `seam_less`, `tex_res`, `tex_fmt`, `bake_lighting`, `ao_strength` | 3.6 | See Tencent's guide for `hy-3d-3.6` |
+| `face_strict_mode`, `style`, `seam_less`, `tex_res`, `tex_fmt`, `bake_lighting`, `ao_strength` | 3.6, 3.6 flash | See Tencent's guides for `hy-3d-3.6` and `hy-3d-3.6-flash` |
+| `render_preview` | 3.6 flash | Render a preview image, for multi-view `Geometry` |
 
-Fields a model does not take are not sent. `metadata` values may be JSON strings, as OpenAI SDKs send them. With `multi_view_images`, `hy-3d-3.6` also sends the image as the front view; `hy-3d-3.0` and `hy-3d-3.1` send the views only.
+Fields a model does not take are not sent. `metadata` values may be JSON strings, as OpenAI SDKs send them. With `multi_view_images`, `hy-3d-3.6` also sends the image as the front view; `hy-3d-3.6-flash`, `hy-3d-3.0` and `hy-3d-3.1` send the views only.
 
 ### WAND-Vega video
 
@@ -61,6 +62,7 @@ Clients poll `GET /v1/videos/{task_id}` for an OpenAI video object and download 
 The price table has one field, the 3D generation unit price, charged per credit.
 The quantity is the number of credits Tencent deducts for the request under its [pricing](https://cloud.tencent.com/document/product/1823/130055): the credits of the generation type, plus those of each paid option in the request.
 A model with a per-call price is charged that price for a request with one image and no options, and other requests in proportion to their credits.
+`hy-3d-3.6-flash` is reserved 25 credits at submit and settled with the credits Tencent reports on completion.
 Failed tasks are refunded.
 
 ### WAND-Vega video
